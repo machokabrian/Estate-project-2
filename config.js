@@ -22,6 +22,12 @@ const CONFIG = {
     youtube: ""
   },
 
+  // --- Admin Login – for admin.html ---
+  // Email can be anything you type, but password must match this.
+  // Change adminPassword to your own password.
+  adminEmail: "admin@realestate2.co.ke",
+  adminPassword: "admin123",
+
   // --- Cloudinary – Property Photos (CONNECTED) ---
   // WARNING: NEVER put cloudinaryApiKey or cloudinaryApiSecret here.
   // This file is public on GitHub. Unsigned upload only needs Cloud Name + Preset.
