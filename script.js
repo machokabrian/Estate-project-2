@@ -1,26 +1,26 @@
 const WHATSAPP = CONFIG.whatsapp;
 const $ = id => document.getElementById(id);
 const WAI = '<svg class="wai" viewBox="0 0 24 24" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></svg>';
-const IMG = {House:1, Apartment:1, Land:1, Commercial:1};      // property types (used for the category tiles)
+const IMG = {House:1, Apartment:1, Land:1, Commercial:1};
 const STATUS = {reserved:"Reserved", sold:"Sold", let:"Let"};
 
-// A photo can be an image path ("images/karen-1.jpg"), a full URL, or an Unsplash photo ID
-const imgSrc = k => !k ? "" : /[./]/.test(k) ? String(k).replace(/'/g,"%27") : `https://images.unsplash.com/${k}?auto=format&fit=crop&w=1000&q=80`;
-const cover = p => p.imgs.length ? imgSrc(p.imgs[0]) : "";     // "" = no photo yet (a neutral placeholder is shown, never a stock photo)
+// Photo can be a Cloudinary URL (https://res.cloudinary.com/...) or old local path
+const imgSrc = k => !k ? "" : String(k).replace(/'/g,"%27");
+const cover = p => p.imgs.length ? imgSrc(p.imgs[0]) : "";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
-// Listings are loaded from your database (see db.js and SETUP.md), managed from admin.html
+// Listings are loaded from localStorage (saved by admin.js), photos are Cloudinary URLs. NO Supabase.
 const DATA = [];
-let loadState = "loading";                 // loading | ok | error
+let loadState = "loading";
 let LOCS = [];
 const fromRow = r => ({
   id:r.id, title:r.title||"", type:r.type, purpose:r.purpose, status:r.status||"available", loc:r.loc||"",
   price:+r.price||0, beds:+r.beds||0, size:r.size||"", desc:r.description||"",
   amenities:Array.isArray(r.amenities) ? r.amenities : [], imgs:(Array.isArray(r.images) ? r.images : []).filter(Boolean),
-  featured:+!!r.featured
+  featured:+!!r.featured, published: r.published !== false
 });
 function setData(rows){
-  DATA.length = 0; DATA.push(...rows.map(fromRow));
+  DATA.length = 0; DATA.push(...rows.map(fromRow).filter(p => p.published));
   LOCS = [...new Set(DATA.flatMap(p => p.loc.toLowerCase().split(/[, ]+/)).filter(w => w.length > 3 && w !== "town"))];
 }
 
@@ -39,7 +39,6 @@ function filtered(){
     (!S.favOnly || favs.includes(p.id)));
   const sorts = {low:(a,b)=>a.price-b.price, high:(a,b)=>b.price-a.price, new:(a,b)=>b.id-a.id, feat:(a,b)=>b.featured-a.featured||a.id-b.id};
   r.sort(sorts[S.sort]);
-  // sold / let / reserved properties always go to the end
   return [...r.filter(p => p.status==="available"), ...r.filter(p => p.status!=="available")];
 }
 
@@ -82,21 +81,19 @@ function render(){
 // --- WhatsApp helpers ---
 const waNumber = n => { n = String(n).replace(/\D/g, ""); return n.startsWith("0") ? "254" + n.slice(1) : n; };
 const waUrl = (text, number = CONFIG.whatsapp) => `https://wa.me/${waNumber(number)}?text=${encodeURIComponent(text)}`;
-// Each property has its own page (property/<id>-<name>/), built by scripts/build-pages.mjs. Same slug rule as the builder.
 const slug = t => String(t).toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60).replace(/-+$/, "") || "property";
 const pageUrl = p => `property/${p.id}-${slug(p.title)}/`;
-// Full link, included in WhatsApp messages so the agent (and WhatsApp's link preview) sees the exact property
 const listingUrl = p => new URL(pageUrl(p), (location.protocol === "http:" || location.protocol === "https:") ? location.origin + location.pathname.replace(/[^/]*$/, "") : CONFIG.siteUrl + "/").href;
 const wa = (text, source = "site", number = CONFIG.whatsapp) => {
   track("whatsapp_click", {source});
   const url = waUrl(text, number);
   const w = window.open(url, "_blank");
-  if (w) w.opener = null; else location.href = url;     // popup blocked or in-app browser: open in this tab instead
+  if (w) w.opener = null; else location.href = url;
 };
 
-// Grid clicks (favourite / details / enquire)
+// Grid clicks
 $("grid").addEventListener("click", e => {
-  const al = e.target.closest("a.cardlink");          // real link for search engines / new tab; normal click opens the quick view
+  const al = e.target.closest("a.cardlink");
   if (al && !(e.metaKey || e.ctrlKey || e.shiftKey || e.button)) e.preventDefault();
   const f = e.target.closest("[data-fav]"), q = e.target.closest("[data-enq]"), v = e.target.closest("[data-view]");
   if (v && !f && !q) return openListing(+v.dataset.view);
@@ -135,7 +132,7 @@ $("empty").onclick = e => {
   if(e.target.closest("[data-wa]")) wa(`Hello, I'm looking for a property. What do you have available?`, "empty");
 };
 
-// Categories (tile photos come from your admin Site settings; neutral colour until you add them)
+// Categories - tile photos come from admin Site settings (Cloudinary URLs in localStorage)
 let catImages = {};
 const CAT_LABEL = {House:"Family Houses", Apartment:"Apartments", Land:"Land & Plots", Commercial:"Commercial"};
 function renderCats(){
@@ -164,7 +161,7 @@ addEventListener("scroll", onScroll); onScroll();
 const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting){ e.target.classList.add("in"); io.unobserve(e.target); } }), {threshold:.12});
 document.querySelectorAll(".head,.cats,.toolbar,.about .container>*,.contact .container>*").forEach(el => { el.classList.add("rv"); io.observe(el); });
 
-// Floating buttons: green = straight to WhatsApp, dark = property assistant
+// Floating buttons
 const fab = document.createElement("a");
 document.querySelector("#cf .btn").insertAdjacentHTML("afterbegin", WAI);
 fab.className = "wafab"; fab.innerHTML = WAI; fab.setAttribute("aria-label","Chat on WhatsApp");
@@ -175,9 +172,9 @@ const chatFab = document.createElement("button");
 chatFab.className = "chatfab"; chatFab.type = "button"; chatFab.textContent = "💬"; chatFab.setAttribute("aria-label","Open property assistant"); chatFab.title = "Property assistant";
 document.body.appendChild(chatFab);
 
-// ===== Smart property assistant (WhatsApp-style chat) =====
-const AI_ENDPOINT = CONFIG.aiEndpoint || "";                  // set in config.js; empty = built-in keyword assistant
-const helper = () => CONFIG.helperWhatsapp || CONFIG.whatsapp;  // number the assistant hands customers to
+// ===== Smart property assistant =====
+const AI_ENDPOINT = CONFIG.aiEndpoint || "";
+const helper = () => CONFIG.helperWhatsapp || CONFIG.whatsapp;
 const START = ["Buy a property","Rent a property","Land / investment","List my property","Talk to an agent"];
 const chatEl = document.createElement("div");
 chatEl.className = "chat"; chatEl.hidden = true;
@@ -233,7 +230,6 @@ function reply(text){
   const top = r.slice(0,3); top.forEach(p => seen.includes(p.title) || seen.push(p.title));
   say(`I found ${r.length} match${r.length>1?"es":""}${r.length>3?" — here are the top 3":""}:` + top.map(card).join("") + "Tell me your budget, bedrooms or area to narrow it down.", () => chips(["Talk to an agent","Start over"]));
 }
-// Asks your AI server (ai-worker) for a reply. Returns {reply, listing_ids, handoff} or null if unavailable.
 async function aiReply(text){
   if(!AI_ENDPOINT) return null;
   try{
@@ -257,7 +253,6 @@ async function send(text){
   text = text.trim(); if(!text) return;
   bubble(esc(text), true); transcript.push(text); chQ.innerHTML = ""; chI.value = "";
   track("chat_message");
-  // handing over to a person and listing a property are handled instantly, without AI
   if(/agent|human|speak|call me|talk to|whatsapp|\b(sell|list my|rent out|landlord)|start over|reset|new search/i.test(text)) return reply(text);
   let typing = null;
   if(AI_ENDPOINT) typing = bubble('<span class="dots"><i></i><i></i><i></i></span>');
@@ -287,23 +282,22 @@ $("chX").onclick = () => { chatEl.hidden = true; };
 $("yr").textContent = new Date().getFullYear();
 render();
 
-// Load the real listings. Last known listings are shown instantly, then refreshed from the database.
+// Load listings from localStorage (saved by admin.js). Photos are Cloudinary URLs. NO Supabase, NO DB.js.
 function afterLoad(){ if(typeof onListingsLoaded === "function") onListingsLoaded(); }
-(async function loadListings(){
-  let cached = null;
-  try{ cached = JSON.parse(localStorage.getItem("sk_listings_cache") || "null"); }catch(e){}
-  if(Array.isArray(cached) && cached.length){ setData(cached); loadState = "ok"; render(); }
-  if(!DB.configured()){
-    console.warn("Listings database is not configured. Add supabaseUrl and supabaseKey in config.js (see SETUP.md).");
-    loadState = DATA.length ? "ok" : "error"; render(); return;
-  }
+function loadListings(){
+  let rows = [];
+  try{ rows = JSON.parse(localStorage.getItem("re2_listings") || "[]"); }catch(e){ rows = []; }
+  // Category + hero images from admin Site settings
   try{
-    const rows = await DB.listPublic();
-    setData(rows); loadState = "ok";
-    try{ localStorage.setItem("sk_listings_cache", JSON.stringify(rows)); }catch(e){}
-  }catch(e){
-    console.error("Could not load listings:", e);
-    loadState = DATA.length ? "ok" : "error";
-  }
+    const site = JSON.parse(localStorage.getItem("re2_settings") || "{}");
+    catImages = { House: site.cat_house, Apartment: site.cat_apartment, Land: site.cat_land, Commercial: site.cat_commercial };
+    if(site.hero_image){ const h = document.querySelector(".hero"); if(h) h.style.backgroundImage = `url('${site.hero_image}')`; }
+  }catch(e){}
+  renderCats();
+  setData(rows);
+  loadState = "ok";
   render(); afterLoad();
-})();
+}
+loadListings();
+// If admin adds a property in another tab, homepage updates automatically
+addEventListener("storage", e => { if(e.key === "re2_listings" || e.key === "re2_settings") loadListings(); });
