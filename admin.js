@@ -329,5 +329,5 @@ $("siteForm").onsubmit = async e => {
 (async function init(){
   try{ session = JSON.parse(localStorage.getItem(SK) || "null"); }catch(e){ session = null; }
   if(session){ try{ await token(); return await enterApp(); }catch(e){} saveSession(null); }
-  showLogin("Sign in with any email. Default password is admin123");
+  showLogin("");
 })();
