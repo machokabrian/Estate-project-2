@@ -25,13 +25,13 @@ const CONFIG = {
   // --- Listings database (Supabase) – properties still stored in Supabase ---
   supabaseUrl: "https://yiahqsgyullwjirpdobq.supabase.co",
   supabaseKey: "sb_publishable_zh6qNRqkfwBgRw87lWVpww_tYjS2IqN",   // public key, safe to publish
-  imageBucket: "listing-images",             // you can leave this, but we will now use Cloudinary
+  imageBucket: "listing-images",             // kept for old listings, new uploads use Cloudinary
 
-  // --- Cloudinary – Property Photos (NEW - CONNECTED) ---
+  // --- Cloudinary – Property Photos (CONNECTED) ---
   cloudinaryCloudName: "nedm27tp",
-  cloudinaryUploadPreset: "lemways_nest",
+  cloudinaryUploadPreset: "real_estate_unsigned", // MUST match preset name in Cloudinary
   cloudinaryFolder: "lemways_nest",
-  // Use this URL to upload: https://api.cloudinary.com/v1_1/nedm27tp/image/upload
+  // Upload URL: https://api.cloudinary.com/v1_1/nedm27tp/image/upload
 
   // --- AI chat assistant (optional) ---
   aiEndpoint: "",
@@ -60,6 +60,7 @@ const TEAM = [
 //  TESTIMONIALS – the section stays hidden until you add real client reviews.
 //  Only publish genuine reviews you have permission to use. Example:
 //    {name:"Client Name", detail:"Bought a home in Karen", rating:5, text:"What the client said."},
+//  photo is optional; phone adds a WhatsApp button for that person.
 // ============================================================
 const TESTIMONIALS = [
 ];
